@@ -1,3 +1,4 @@
+import {touchInput} from './touch.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {map,S,open,node,id,point,near,cells,zone,doors,edge,route,distance,clear,acoustics} from './layout.js';
@@ -243,10 +244,15 @@ function timer(dt){const old=cycle;cycle+=dt;if(old<85&&cycle>=85)breakerSelect(
  if(cycle>=85&&cycle<100&&Math.floor(old)!==Math.floor(cycle)){sound.emit('tick',player,.36);if(active)sound.emit('tick',active,.8)}
  if(old<100&&cycle>=100){if(active)active.lamp.material=black;active=null;hold=0;sound.emit('siren',player,.85);msg('Surge · Ten seconds',2)}
  if(cycle>=110){resetClock();msg('Surge ended',2)}}
-function menu(m,tag,title,desc,btn){mode=m;keys.clear();if(document.pointerLockElement)document.exitPointerLock();$('menu').hidden=false;$('hud').hidden=$('dot').hidden=$('clock').hidden=true;$('hint').textContent='';$('tag').textContent=tag;$('title').textContent=title;$('desc').textContent=desc;$('start').textContent=btn}
-function begin(){mode='play';keys.clear();$('menu').hidden=true;$('hud').hidden=$('dot').hidden=$('clock').hidden=false;sound.start();try{$('view').requestPointerLock()?.catch(()=>{})}catch{}}
+function menu(m,tag,title,desc,btn){mode=m;if(touch.active)touch.clear();keys.clear();if(document.pointerLockElement)document.exitPointerLock();$('menu').hidden=false;$('hud').hidden=$('dot').hidden=$('clock').hidden=true;$('hint').textContent='';$('tag').textContent=tag;$('title').textContent=title;$('desc').textContent=desc;$('start').textContent=btn}
+const touch=touchInput({start:$('start'),view:$('view'),playing:()=>mode==='play'||mode==='garden',
+ look:(x,y)=>{player.yaw-=x*.006;player.pitch=T.MathUtils.clamp(player.pitch-y*.006,-1.28,1.28)},
+ use:()=>{if(mode==='play')use()},hold:on=>on?keys.add('KeyE'):keys.delete('KeyE'),
+ torch:()=>{if(mode==='play'){lit=!lit;sound.emit('switch',player,.32)}},pause});
+function begin(){mode='play';keys.clear();$('menu').hidden=true;$('hud').hidden=$('dot').hidden=$('clock').hidden=false;sound.start();if(touch.active)return;try{$('view').requestPointerLock()?.catch(()=>{})}catch{}}
 function pause(){if(mode==='play'){menu('pause','Municipal baths / Service level','Hold still.','The clock and the attendant are paused.','Resume round →');sound.pause()}}
 function reset(){
+ if(touch.active){touch.clear();touch.crouch=false}
  Object.assign(player,{x:S,z:11.86*S,yaw:0,pitch:-.035,height:1.6});Object.assign(hunter,point(id(2,11)),{yaw:Math.PI/2});
  sound.rain(false);observed.clear();seenCell=null;listen=time=cycle=rounds=hold=sense=search=footCarry=hCarry=walkDist=hDist=hSteps=drip=closingBeat=0;breath=2.8;way=target=known=null;ai='patrol';patrol=0;hasKey=unlocked=bolted=false;lit=true;trainingLocked=true;
  if(active)active.lamp.material=black;active=null;for(const d of allDoors){d.angle=d.want=d.stay=0;d.model.rotation.y=0;d.closing=false}
@@ -263,14 +269,14 @@ addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight
  if(mode==='play'&&e.code==='KeyE')use()}
  if(mode==='play'||mode==='garden')keys.add(e.code)});
 addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',pause);document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&mode==='play')pause()});
-$('view').onclick=()=>{if((mode==='play'||mode==='garden')&&!document.pointerLockElement){try{$('view').requestPointerLock()?.catch(()=>{})}catch{}}};
+$('view').onclick=()=>{if(!touch.active&&(mode==='play'||mode==='garden')&&!document.pointerLockElement){try{$('view').requestPointerLock()?.catch(()=>{})}catch{}}};
 addEventListener('mousemove',e=>{if((mode==='play'||mode==='garden')&&document.pointerLockElement){player.yaw-=e.movementX*.002;player.pitch=T.MathUtils.clamp(player.pitch-e.movementY*.002,-1.28,1.28)}});
 let moveDelta=0;
 function movement(dt){player.yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*1.76*dt;
  player.pitch=T.MathUtils.clamp(player.pitch+((keys.has('PageUp')?1:0)-(keys.has('PageDown')?1:0))*dt,-1.28,1.28);
- const crouch=keys.has('KeyC')||keys.has('ControlLeft')||keys.has('ControlRight'),run=keys.has('ShiftLeft')||keys.has('ShiftRight');moveKind=crouch?'crouch':run?'run':'walk';
+ const crouch=touch.crouch||keys.has('KeyC')||keys.has('ControlLeft')||keys.has('ControlRight'),run=touch.run||keys.has('ShiftLeft')||keys.has('ShiftRight');moveKind=crouch?'crouch':run?'run':'walk';
  player.height=T.MathUtils.damp(player.height,crouch?.91:1.61,12,dt);
- const f=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),s=Number(keys.has('KeyD'))-Number(keys.has('KeyA')),stride=(crouch?.99:run?4.2:2.04)*dt/(Math.hypot(f,s)||1);
+ const f=touch.forward+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),s=touch.side+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),stride=(crouch?.99:run?4.2:2.04)*dt/(touch.active?Math.max(1,Math.hypot(f,s)):(Math.hypot(f,s)||1));
  const ox=player.x,oz=player.z;slide(player,(-Math.sin(player.yaw)*f+Math.cos(player.yaw)*s)*stride,(-Math.cos(player.yaw)*f-Math.sin(player.yaw)*s)*stride);
  moveDelta=Math.hypot(player.x-ox,player.z-oz);walkDist+=moveDelta;footCarry+=moveDelta;sway=T.MathUtils.damp(sway,moveDelta>.001?1:0,9,dt);
  if(footCarry>(crouch?.48:run?.96:.74)){footCarry=0;stepSide=!stepSide;sound.emit('shoe',player,crouch?.095:run?.93:.55,zone(node(player))==='Filter gallery'?'grate':'tile');if(mode==='play')heard(player,crouch?2:run?18:6)}
@@ -298,6 +304,7 @@ function frame(){const outside=player.z>gateZ+.1;
  updateClocks($('digits').textContent,cycle>=85);let hud=compass(player.yaw)+'  /  '+zone(n)+'  ·  '+(unlocked?'Bolt gate outside':hasKey?'Return to garden gate':'Find filter gallery key');if(active){const p=route(n,active.n);const delta=(p[1]??n)-n;hud+='  ·  Relay '+(({1:'E',[-1]:'W',15:'S',[-15]:'N'})[delta]||'here')}
  $('hud').textContent=hud;const a=useTarget();$('hint').textContent=a?.label?(a.label+(hold>0?'  '+Math.min(100,Math.floor(100*hold/(a.type==='relay'?3:1.05)))+'%':'')):noteLeft>0?note:''}
  if(mode==='garden')$('hint').textContent=noteLeft>0?note:'Walk into the garden';
+ if(touch.active){const target=mode==='play'?useTarget():null;touch.draw(mode,target,hold/(target?.type==='relay'?3:1.05),lit);if(target)$('hint').textContent=''}
  renderer.render(scene,camera)}
 let last=performance.now();function loop(now){let dt=Math.min(.09,(now-last)/1000);last=now;while(dt>.00001){const s=Math.min(1/40,dt);update(s);dt-=s}frame();requestAnimationFrame(loop)}requestAnimationFrame(loop);
 window.advanceTime=ms=>{let t=ms/1000;while(t>.00001){const dt=Math.min(t,1/60);update(dt);t-=dt}frame();last=performance.now()};
