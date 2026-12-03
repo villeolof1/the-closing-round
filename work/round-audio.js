@@ -14,8 +14,13 @@ export function makeSound(listener){
  drone=ac.createGain();drone.gain.value=.025;drone.connect(master);
  for(const hz of [43.7,66.1,88.3]){const o=ac.createOscillator();o.frequency.value=hz;o.connect(drone);o.start()}
  }
- function emit(kind,src=listener(),volume=1,material='tile'){
+ function emit(kind,src=listener(),volume=1,material='tile',surging=false){
  if(!ac)return;const ear=listener(),sp=src===ear?{d:0,loss:0,from:src}:acoustics(src,ear);
+ if(kind==='boot'||kind==='drag'){
+ const start=surging?15:10,end=surging?24:16;
+ if(sp.d>=end)return;
+ const t=Math.max(0,(sp.d-start)/(end-start));volume*=1-t*t*(3-2*t);
+ }
  const dx=sp.from.x-ear.x,dz=sp.from.z-ear.z,d=Math.hypot(dx,dz);
  const side=d?(dx*Math.cos(ear.yaw)-dz*Math.sin(ear.yaw))/d:0;
  const pan=ac.createPanner(),filter=ac.createBiquadFilter(),bus=ac.createGain();filter.type='lowpass';filter.frequency.value=Math.max(360,12000/(1+sp.loss*2.7+sp.d*.07));const localZ=d?(dx*Math.sin(ear.yaw)+dz*Math.cos(ear.yaw))/d:-1;pan.panningModel='HRTF';pan.distanceModel='linear';pan.rolloffFactor=0;pan.positionX.value=side;pan.positionZ.value=localZ;pan.positionY.value=kind==='drip'?.27:-.17;
