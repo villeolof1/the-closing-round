@@ -16,11 +16,18 @@ export function makeSound(listener){
  }
  function emit(kind,src=listener(),volume=1,material='tile',surging=false){
  if(!ac)return;const ear=listener(),sp=src===ear?{d:0,loss:0,from:src}:acoustics(src,ear);
- if(kind==='boot'||kind==='drag'){
- const start=surging?15:10,end=surging?24:16;
- if(sp.d>=end)return;
+ const step=kind==='boot'||kind==='drag';
+ let fade;
+ if(step)fade=surging?[15,24]:kind==='drag'?[14,23]:[13,21];
+ else if(kind==='hinge')fade=[16,26];
+ else if(kind==='closer')fade=[20,31];
+ else if(kind==='latch')fade=[5,11];
+ if(fade){
+ const [start,end]=fade;if(sp.d>=end)return;
  const t=Math.max(0,(sp.d-start)/(end-start));volume*=1-t*t*(3-2*t);
  }
+ // Preserve close transients and lift the approach before the distance fade.
+ if((step&&!surging)||kind==='hinge'||kind==='closer')volume*=1+.55*Math.min(1,sp.d/12);
  const dx=sp.from.x-ear.x,dz=sp.from.z-ear.z,d=Math.hypot(dx,dz);
  const side=d?(dx*Math.cos(ear.yaw)-dz*Math.sin(ear.yaw))/d:0;
  const pan=ac.createPanner(),filter=ac.createBiquadFilter(),bus=ac.createGain();filter.type='lowpass';filter.frequency.value=Math.max(360,12000/(1+sp.loss*2.7+sp.d*.07));const localZ=d?(dx*Math.sin(ear.yaw)+dz*Math.cos(ear.yaw))/d:-1;pan.panningModel='HRTF';pan.distanceModel='linear';pan.rolloffFactor=0;pan.positionX.value=side;pan.positionZ.value=localZ;pan.positionY.value=kind==='drip'?.27:-.17;
