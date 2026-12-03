@@ -5,7 +5,7 @@ const page=await browser.newPage({viewport:{width:960,height:600}}),errors=[];pa
 const load=async file=>{await page.goto(pathToFileURL(path.resolve(file)).href);await page.locator('#start').click();await page.waitForFunction(()=>JSON.parse(render_game_to_text()).sound.samples>=15)};
 const state=()=>page.evaluate(()=>JSON.parse(render_game_to_text()));
 const act=(codes,ms)=>page.evaluate(([keys,ms])=>{for(const code of keys)dispatchEvent(new KeyboardEvent('keydown',{code}));advanceTime(ms);for(const code of keys)dispatchEvent(new KeyboardEvent('keyup',{code}));},[codes,ms]);
-await load('outputs/The Closing Round.html');await act(['KeyE'],1300);assert(!(await state()).trainingLocked);
+await load('outputs/The Closing Round.html');await act([],12500);await act(['KeyE'],1300);assert(!(await state()).trainingLocked);
 await act(['KeyW'],1570);await act(['ArrowRight'],885);await page.screenshot({path:'work/corridor-on.png'});
 await page.keyboard.press('KeyF');await page.screenshot({path:'work/corridor-off.png'});assert(!(await state()).flashlight.on);
 await page.keyboard.press('KeyF');await act(['ControlLeft','KeyW'],340);assert((await state()).player.height<1.10);
@@ -24,3 +24,4 @@ await act(['KeyS'],870);assert((await state()).player.z>43.6);await act(['KeyE']
 await page.locator('#start').click();
 const hearing=await page.evaluate(()=>{fixture.place(fixture.id(7,11));const p=fixture.player;fixture.hAt(p.x+2.7,p.z);fixture.hunter.yaw=Math.PI/2;fixture.heard(p,2);const quiet=fixture.ai;fixture.heard(p,12);return [quiet,fixture.ai]});assert.notEqual(hearing[0],'investigate');assert.equal(hearing[1],'investigate');await act([],1500);assert(['caught','caughtBeat'].includes((await state()).mode));await act([],900);await page.screenshot({path:'work/round-caught.png'});
 await page.locator('#start').click();assert(!(await state()).key);assert.deepEqual(errors,[]);console.log('PASS relay cancel, surge start/end, key, unlock, cross, bolt, garden, hearing, capture, retry.');await browser.close();
+

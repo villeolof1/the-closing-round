@@ -81,7 +81,13 @@ function makeDoor(a,b,garden=false){
  const rotation=across?0:Math.PI/2,group=new T.Group();group.position.set(x,0,z);group.rotation.y=rotation;scene.add(group);
  const model=new T.Group();group.add(model);model.position.x=-.83;
  function cube(parent,w,h,d,m,x,y,z){return mesh(new T.BoxGeometry(w,h,d),m,x,y,z,parent)}
- cube(model,1.66,2.31,.10,garden?enamel:doorPaint,.83,1.155,0);for(const s of [-1,1]){cube(model,1.2,.055,.06,chrome,.84,1.04,s*.067);cube(model,.34,.36,.025,black,.82,1.8,s*.059)}
+ const viewingSlot=b===startNode&&!garden;
+ if(viewingSlot){
+ cube(model,1.66,1.38,.10,doorPaint,.83,.69,0);
+ cube(model,1.66,.35,.10,doorPaint,.83,2.135,0);
+ for(const x of [.13,1.53])cube(model,.26,.58,.10,doorPaint,x,1.67,0);
+ for(const x of [.48,.83,1.18])cube(model,.012,.58,.016,steel,x,1.67,0);
+ }else cube(model,1.66,2.31,.10,garden?enamel:doorPaint,.83,1.155,0);for(const s of [-1,1]){cube(model,1.2,.055,.06,chrome,.84,1.04,s*.067);if(!viewingSlot)cube(model,.34,.36,.025,black,.82,1.8,s*.059)}
  for(const s of [-1,1])cube(group,(S-1.66)/2,3.12,.21,wall,s*(.83+(S-1.66)/4),1.56,0);
  cube(group,1.68,.78,.22,wall,0,2.72,0);cube(group,.47,.045,.02,garden?green:red,0,2.44,-.13);
  group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
@@ -160,7 +166,8 @@ const player={x:S,z:11.86*S,yaw:0,pitch:-.035,height:1.6},hunter={x:0,z:0,yaw:0}
 const sound=makeSound(()=>player),keys=new Set();
 let mode='menu',ai='patrol',time=0,cycle=0,rounds=0,target=null,way=null,patrol=0,search=0,sense=0,known=null,hasKey=false,unlocked=false,bolted=false,lit=true,active=null,hold=0,moveKind='walk',walkDist=0,hDist=0,hSteps=0,footCarry=0,hCarry=0,stepSide=false,sway=0,note='',noteLeft=0,drip=0,breath=0,closingBeat=0;
 const observed=new Map();let seenCell=null;
-const patrolNodes=[[7,11],[3,11],[1,5],[7,1],[13,3],[13,11],[9,9],[7,5]].map(([i,j])=>id(i,j));
+let listen=0,listenHeading=0;
+const patrolNodes=[[1,11],[1,7],[7,11],[3,11],[1,5],[7,1],[13,3],[13,11],[9,9],[7,5]].map(([i,j])=>id(i,j));
 const aimVec=new T.Vector3(),vRight=new T.Vector3(),up=new T.Vector3(0,1,0);
 const surge=()=>cycle>=100;
 const compass=y=>['N','W','S','E'][((Math.round(y/(Math.PI/2))%4)+4)%4];
@@ -192,17 +199,21 @@ function hunt(dt){
  if(hunter.z>gateZ&&!los(hunter,player)){const dx=gateX-hunter.x,dz=gateZ-.7-hunter.z,len=Math.hypot(dx,dz)||1;slide(hunter,dx/len*2.4*dt,dz/len*2.4*dt);return}
  if(unlocked&&!bolted&&player.z>gateZ&&distance(hunter,gate)<S&&hunter.z>gateZ-S&&los(hunter,player)){ai='chase';known=startNode;target=startNode}
  sense-=dt;let visible=false;if(sense<=0){sense=.12;visible=spot();if(visible){const pn=node(player);if(seenCell!==null&&near(seenCell).includes(pn))observed.set(seenCell,pn);seenCell=pn;known=player.z>gateZ?startNode:node(player);search=0;redirect(known,'chase')}else if(ai==='chase'){ai='investigate';way=null}}
+ if(ai==='listen'){
+ listen-=dt;hunter.yaw=listenHeading+.58*Math.sin((1.65-listen)*2.8);
+ if(listen<=0)investigateNext();return
+ }
  if(!target)nextPatrol();const direct=ai==='chase'&&los(hunter,player);let aim;
  if(direct)aim=player;
  else{if(!way){const path=route(node(hunter),target);way=point(path[1]??target)}
- aim=way;if(distance(hunter,aim)<.15){way=null;if(node(hunter)===target){if(ai==='patrol')nextPatrol();else investigateNext()}return}}
+ aim=way;if(distance(hunter,aim)<.15){way=null;if(node(hunter)===target){if(ai==='patrol')nextPatrol();else if(ai==='investigate'){ai='listen';listen=1.65;listenHeading=hunter.yaw}else investigateNext()}return}}
  const dx=aim.x-hunter.x,dz=aim.z-hunter.z,len=Math.hypot(dx,dz);if(len<.01)return;
- for(const d of doors.values())if(distance(hunter,d)<1.70&&((d.across&&(aim.z-d.z)*(hunter.z-d.z)<=0)||(!d.across&&(aim.x-d.x)*(hunter.x-d.x)<=0)))doorUse(d,'hunter');
+ for(const d of doors.values())if(!(d===training&&trainingLocked)&&distance(hunter,d)<1.70&&((d.across&&(aim.z-d.z)*(hunter.z-d.z)<=0)||(!d.across&&(aim.x-d.x)*(hunter.x-d.x)<=0)))doorUse(d,'hunter');
  const speed=surge()?5.25:ai==='chase'?3.98:ai==='patrol'?1.47+Math.min(.4,rounds*.09):2.32+(hasKey?.26:0);
  const step=Math.min(speed*dt,len),ox=hunter.x,oz=hunter.z;slide(hunter,dx/len*step,dz/len*step);
  if(distance(hunter,{x:ox,z:oz})<.001&&!direct){const center=point(node(hunter));if(distance(hunter,center)>.24)slide(hunter,Math.sign(center.x-hunter.x)*Math.min(step,Math.abs(center.x-hunter.x)),Math.sign(center.z-hunter.z)*Math.min(step,Math.abs(center.z-hunter.z)))}
  hunter.yaw+=Math.atan2(Math.sin(Math.atan2(-dx,-dz)-hunter.yaw),Math.cos(Math.atan2(-dx,-dz)-hunter.yaw))*Math.min(1,dt*7);
- const delta=Math.hypot(hunter.x-ox,hunter.z-oz);hDist+=delta;hCarry+=delta;if(hCarry>.81){hCarry-=.81;hSteps++;sound.emit(hSteps%2?'boot':'drag',hunter,1.55,zone(node(hunter))==='Filter gallery'?'grate':'tile')}
+ const delta=Math.hypot(hunter.x-ox,hunter.z-oz);hDist+=delta;hCarry+=delta;if(hCarry>.81){hCarry-=.81;hSteps++;sound.emit(hSteps%2?'boot':'drag',hunter,1.55,zone(node(hunter))==='Filter gallery'?'grate':'tile',surge())}
  if(distance(player,hunter)<.74&&los(hunter,player)&&!bolted)capture();
 }
 
@@ -236,10 +247,10 @@ function menu(m,tag,title,desc,btn){mode=m;keys.clear();if(document.pointerLockE
 function begin(){mode='play';keys.clear();$('menu').hidden=true;$('hud').hidden=$('dot').hidden=$('clock').hidden=false;sound.start();try{$('view').requestPointerLock()?.catch(()=>{})}catch{}}
 function pause(){if(mode==='play'){menu('pause','Municipal baths / Service level','Hold still.','The clock and the attendant are paused.','Resume round →');sound.pause()}}
 function reset(){
- Object.assign(player,{x:S,z:11.86*S,yaw:0,pitch:-.035,height:1.6});Object.assign(hunter,point(id(7,9)),{yaw:Math.PI});
- sound.rain(false);observed.clear();seenCell=null;time=cycle=rounds=hold=sense=search=footCarry=hCarry=walkDist=hDist=hSteps=drip=closingBeat=0;breath=2.8;way=target=known=null;ai='patrol';patrol=0;hasKey=unlocked=bolted=false;lit=true;trainingLocked=true;
+ Object.assign(player,{x:S,z:11.86*S,yaw:0,pitch:-.035,height:1.6});Object.assign(hunter,point(id(2,11)),{yaw:Math.PI/2});
+ sound.rain(false);observed.clear();seenCell=null;listen=time=cycle=rounds=hold=sense=search=footCarry=hCarry=walkDist=hDist=hSteps=drip=closingBeat=0;breath=2.8;way=target=known=null;ai='patrol';patrol=0;hasKey=unlocked=bolted=false;lit=true;trainingLocked=true;
  if(active)active.lamp.material=black;active=null;for(const d of allDoors){d.angle=d.want=d.stay=0;d.model.rotation.y=0;d.closing=false}
- keyMesh.visible=true;figure.visible=true;msg('Hold E at the bolt to enter.',3);begin()}
+ keyMesh.visible=true;figure.visible=true;msg('Listen at the bolt.',3);begin()}
 function capture(){mode='caughtBeat';closingBeat=.72;sound.emit('catch',player,1.15);keys.clear();$('hint').textContent='';$('hud').hidden=$('clock').hidden=$('dot').hidden=true}
 function win(){sound.rain(true);mode='garden';keys.clear();$('hint').textContent='';$('hud').hidden=$('clock').hidden=$('dot').hidden=true;closingBeat=1;msg('The bolt holds. Walk into the garden.',5);sound.emit('closer',gate,.85)}
 $('start').onclick=()=>mode==='pause'?begin():reset();
@@ -262,7 +273,7 @@ function movement(dt){player.yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowR
  const f=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),s=Number(keys.has('KeyD'))-Number(keys.has('KeyA')),stride=(crouch?.99:run?4.2:2.04)*dt/(Math.hypot(f,s)||1);
  const ox=player.x,oz=player.z;slide(player,(-Math.sin(player.yaw)*f+Math.cos(player.yaw)*s)*stride,(-Math.cos(player.yaw)*f-Math.sin(player.yaw)*s)*stride);
  moveDelta=Math.hypot(player.x-ox,player.z-oz);walkDist+=moveDelta;footCarry+=moveDelta;sway=T.MathUtils.damp(sway,moveDelta>.001?1:0,9,dt);
- if(footCarry>(crouch?.48:run?.96:.74)){footCarry=0;stepSide=!stepSide;sound.emit('shoe',player,crouch?.095:run?.93:.55,zone(node(player))==='Filter gallery'?'grate':'tile');if(mode==='play')heard(player,crouch?2:run?12:6)}
+ if(footCarry>(crouch?.48:run?.96:.74)){footCarry=0;stepSide=!stepSide;sound.emit('shoe',player,crouch?.095:run?.93:.55,zone(node(player))==='Filter gallery'?'grate':'tile');if(mode==='play')heard(player,crouch?2:run?18:6)}
 }
 function update(dt){if(mode==='caughtBeat'){closingBeat-=dt;if(closingBeat<=0)menu('caught','Service level / Taken','He found you.','Break sight at a corner. Switch off the torch and crouch before choosing your next turn.','Try another round →');return}
  if(mode==='garden'){time+=dt;noteLeft-=dt;movement(dt);closingBeat-=dt;if(closingBeat<0){sound.emit('bird',player,.45);closingBeat=2.8}if(player.z>gateZ+4.4)menu('won','Municipal baths / Dawn','Outside.','Rain in the trees. Behind you, the gate stays shut.','Play again →');return}
@@ -291,4 +302,5 @@ function frame(){const outside=player.z>gateZ+.1;
 let last=performance.now();function loop(now){let dt=Math.min(.09,(now-last)/1000);last=now;while(dt>.00001){const s=Math.min(1/40,dt);update(s);dt-=s}frame();requestAnimationFrame(loop)}requestAnimationFrame(loop);
 window.advanceTime=ms=>{let t=ms/1000;while(t>.00001){const dt=Math.min(t,1/60);update(dt);t-=dt}frame();last=performance.now()};
 window.render_game_to_text=()=>JSON.stringify({mode,coordinates:'x east, z south, metres',player:{...player,moveKind},hunter:{...hunter,state:ai,lastKnown:known,target},key:hasKey,unlocked,bolted,trainingLocked,objective:$('hud').textContent,prompt:useTarget()?.label,cycle,surge:surge(),rounds,relay:active&&{x:active.x,z:active.z},hold,flashlight:{on:lit,range:beam.distance,angle:beam.angle,shadow:beam.castShadow},sound:{state:sound.status,samples:sound.loaded,muted:sound.muted,level:sound.level,recent:sound.trace.slice(-5)},doors:allDoors.map(({x,z,angle})=>({x,z,angle:+angle.toFixed(2)}))});
+
 
