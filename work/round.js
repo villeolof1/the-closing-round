@@ -231,10 +231,10 @@ const visits=new Map();let lastWall=-20,lastEvidence=-20,ambushDoor=null,ambushU
 function heard(p,range){
  if(bolted||p.z>gateZ||behindEntrance()||ai==='chase'||ambushDoor||reaction>0)return;
  const sp=acoustics(p,hunter),h=node(hunter);
- if(sp.d<=range){known=node(p);search=0;lastEvidence=time;redirect(known,'investigate');return}
- if(!sharedWall(p,hunter)||distance(p,hunter)>(range>=18?8:range>8?7:range===8?4.7:0))return;
+ if(sp.d<=range){known=node(p);recordTrail(known);search=0;lastEvidence=time;redirect(known,'investigate');return}
+ if(!sharedWall(p,hunter)||distance(p,hunter)>(range>=18?9.5:range>10?8:range>=8?6:0))return;
  const repeated=time-lastWall<3;lastWall=lastEvidence=time;search=0;
- if(range===8&&!repeated){ai='listen';listen=1.65;listenHeading=Math.atan2(hunter.x-p.x,hunter.z-p.z);return}
+ if(range<=10&&!repeated){ai='listen';listen=1.65;listenHeading=Math.atan2(hunter.x-p.x,hunter.z-p.z);return}
  const path=route(h,node(p));let opening=1;while(opening<path.length-2&&path[opening]-path[opening-1]===path[opening+1]-path[opening]&&!doors.has(edge(path[opening],path[opening+1])))opening++;known=path[opening]??h;redirect(known,'investigate')
 }
 function los(a,b){if(a.z<=gateZ&&b.z<=gateZ)return clear(a,b);
@@ -247,7 +247,25 @@ function nextPatrol(){if(patrol>=3){const h=node(hunter);
  const score=n=>(visits.get(n)??-120)+distance(point(h),point(n))*.9;
  const candidates=cells.filter(n=>n!==startNode&&n!==h&&near(n).length>=2);
  redirect(candidates.sort((a,b)=>score(a)-score(b))[0],'patrol');return}let n;do{n=patrolNodes[patrol++%patrolNodes.length]}while(n===node(hunter));redirect(n,'patrol')}
-function investigateNext(){const h=node(hunter);if(search++<(hasKey||rounds>0?2:1)){const options=near(h).filter(n=>n!==known);redirect((hasKey||rounds>0?observed.get(h):null)||options[Math.floor(rand()*options.length)]||near(h)[0],'search')}else{known=null;search=0;nextPatrol()}}
+let searchExits=[],trackCell=null,trackDirection=0,trackTime=-100;
+function recordTrail(n){
+ if(trackCell!==n){
+ trackDirection=time-trackTime<4&&near(trackCell??-100).includes(n)?n-trackCell:0;
+ trackCell=n
+ }
+ trackTime=time
+}
+function investigateNext(){
+ const h=node(hunter);
+ if(search===0){
+ const fresh=time-trackTime<12&&trackCell===h;
+ const score=n=>(observed.get(h)===n?4:0)+(fresh&&n-h===trackDirection?3:0)-(fresh&&h-n===trackDirection?4:0)
+   +Math.min(1,(time-(visits.get(n)??-120))/30)+rand()*.45;
+ searchExits=near(h).map(n=>({n,score:score(n)})).sort((a,b)=>b.score-a.score).slice(0,hasKey||rounds>0?3:2).map(e=>e.n)
+ }
+ const next=searchExits[search++];if(next!==undefined){redirect(next,'search');return}
+ known=null;search=0;nextPatrol()
+}
 function hunt(dt){
  visits.set(node(hunter),time);
  if(reaction>0){reaction-=dt;return}
@@ -257,7 +275,7 @@ function hunt(dt){
  if(firstDeparture&&node(player)!==startNode)firstDeparture=false;
  if(hunter.z>gateZ&&!los(hunter,player)){const dx=gateX-hunter.x,dz=gateZ-.7-hunter.z,len=Math.hypot(dx,dz)||1;slide(hunter,dx/len*2.4*dt,dz/len*2.4*dt);return}
  if(unlocked&&!bolted&&player.z>gateZ&&distance(hunter,gate)<S&&hunter.z>gateZ-S&&los(hunter,player)){ai='chase';known=startNode;target=startNode}
- sense-=dt;let visible=false;if(sense<=0){sense=.12;visible=spot();if(visible){lastEvidence=time;const pn=node(player);if(seenCell!==null&&near(seenCell).includes(pn))observed.set(seenCell,pn);seenCell=pn;known=player.z>gateZ?startNode:node(player);search=0;redirect(known,'chase')}else if(ai==='chase'){ai='investigate';way=null}}
+ sense-=dt;let visible=false;if(sense<=0){sense=.12;visible=spot();if(visible){lastEvidence=time;const pn=node(player);recordTrail(pn);if(seenCell!==null&&near(seenCell).includes(pn))observed.set(seenCell,pn);seenCell=pn;known=player.z>gateZ?startNode:node(player);search=0;redirect(known,'chase')}else if(ai==='chase'){ai='investigate';way=null}}
  if(ai==='listen'){
  listen-=dt;hunter.yaw+=Math.atan2(Math.sin(listenHeading-hunter.yaw),Math.cos(listenHeading-hunter.yaw))*Math.min(1,dt*2);
  if(time-whistleAt>30&&listen<1&&distance(player,hunter)<8){sound.emit('whistle',hunter,.56);whistleAt=time}
@@ -272,7 +290,7 @@ function hunt(dt){
  if(!ambushUsed&&!surge()&&ai==='investigate'&&time-lastEvidence<5&&d!==training&&!d.want&&d.angle<.1&&rand()<.14){
  ambushUsed=true;ambushDoor=d;ambushUntil=time+5;hunter.yaw=Math.atan2(hunter.x-d.x,hunter.z-d.z);return}
  doorUse(d,'hunter')}
- const speed=surge()?5.25:ai==='chase'?3.98:ai==='patrol'?1.47+Math.min(.4,rounds*.09):2.32+(hasKey?.26:0);
+ const speed=surge()?5.25:ai==='chase'?3.98:ai==='patrol'?1.47+Math.min(.4,rounds*.09):2.64+(hasKey?.30:0);
  const step=Math.min(speed*dt,len),ox=hunter.x,oz=hunter.z;slide(hunter,dx/len*step,dz/len*step);
  if(distance(hunter,{x:ox,z:oz})<.001&&!direct){const center=point(node(hunter));if(distance(hunter,center)>.24)slide(hunter,Math.sign(center.x-hunter.x)*Math.min(step,Math.abs(center.x-hunter.x)),Math.sign(center.z-hunter.z)*Math.min(step,Math.abs(center.z-hunter.z)))}
  hunter.yaw+=Math.atan2(Math.sin(Math.atan2(-dx,-dz)-hunter.yaw),Math.cos(Math.atan2(-dx,-dz)-hunter.yaw))*Math.min(1,dt*7);
@@ -321,7 +339,7 @@ function pause(){if(mode==='play'){menu('pause','Municipal baths / Service level
 function reset(){
  if(touch.active){touch.clear();touch.crouch=false}
  Object.assign(player,{x:S,z:11.86*S,yaw:0,pitch:-.035,height:1.6});Object.assign(hunter,point(id(2,11)),{yaw:Math.PI/2});
- visits.clear();lastWall=lastEvidence=-20;whistleAt=-30;ambushDoor=null;ambushUsed=false;reaction=0;boatTime=-1;sound.rain(false);observed.clear();seenCell=null;listen=time=cycle=rounds=hold=sense=search=footCarry=hCarry=walkDist=hDist=hSteps=drip=closingBeat=0;breath=2.8;way=target=known=null;ai='patrol';patrol=0;hasKey=unlocked=bolted=false;lit=true;trainingLocked=true;firstDeparture=true;
+ trackCell=null;trackDirection=0;trackTime=-100;searchExits=[];visits.clear();lastWall=lastEvidence=-20;whistleAt=-30;ambushDoor=null;ambushUsed=false;reaction=0;boatTime=-1;sound.rain(false);observed.clear();seenCell=null;listen=time=cycle=rounds=hold=sense=search=footCarry=hCarry=walkDist=hDist=hSteps=drip=closingBeat=0;breath=2.8;way=target=known=null;ai='patrol';patrol=0;hasKey=unlocked=bolted=false;lit=true;trainingLocked=true;firstDeparture=true;
  if(active)active.lamp.material=black;active=null;for(const d of allDoors){d.angle=d.want=d.stay=0;d.model.rotation.y=0;d.closing=false}
  keyMesh.visible=true;figure.visible=true;msg('Listen at the bolt.',3);begin()}
 function capture(){mode='caughtBeat';closingBeat=.72;sound.emit('catch',player,1.15);keys.clear();$('hint').textContent='';$('hud').hidden=$('clock').hidden=$('dot').hidden=true}
@@ -346,7 +364,7 @@ function movement(dt){if(touch.active)touch.step(dt);player.yaw+=((keys.has('Arr
  const f=touch.forward+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),s=touch.side+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),stride=(crouch?.99:run?4.2:2.04)*dt/(touch.active?Math.max(1,Math.hypot(f,s)):(Math.hypot(f,s)||1));
  const ox=player.x,oz=player.z;slide(player,(-Math.sin(player.yaw)*f+Math.cos(player.yaw)*s)*stride,(-Math.cos(player.yaw)*f-Math.sin(player.yaw)*s)*stride);
  moveDelta=Math.hypot(player.x-ox,player.z-oz);walkDist+=moveDelta;footCarry+=moveDelta;sway=T.MathUtils.damp(sway,moveDelta>.001?1:0,9,dt);
- if(footCarry>(crouch?.48:run?.96:.74)){footCarry=0;stepSide=!stepSide;sound.emit('shoe',player,crouch?.095:run?.93:.55,zone(node(player))==='Filter gallery'?'grate':'tile');if(mode==='play')heard(player,crouch?2:run?18:8)}
+ if(footCarry>(crouch?.48:run?.96:.74)){footCarry=0;stepSide=!stepSide;sound.emit('shoe',player,crouch?.095:run?.93:.55,zone(node(player))==='Filter gallery'?'grate':'tile');if(mode==='play')heard(player,crouch?2.4:run?23:10)}
 }
 function update(dt){if(mode==='caughtBeat'){closingBeat-=dt;if(closingBeat<=0)menu('caught','Service level / Taken','He found you.','Break sight at a corner. Switch off the torch and crouch before choosing your next turn.','Try another round →');return}
  if(mode==='garden'){time+=dt;noteLeft-=dt;movement(dt);closingBeat-=dt;if(closingBeat<0){sound.emit('bird',player,.45);closingBeat=2.8}animateBoats();return}

@@ -16,10 +16,10 @@ export function makeSound(listener){
  }
  function emit(kind,src=listener(),volume=1,material='tile',surging=false){
  if(!ac)return;const ear=listener(),sp=src===ear?{d:0,loss:0,from:src}:acoustics(src,ear);
- const radius=({boot:7,drag:7.6,hinge:8,closer:10,bolt:8,whistle:6})[kind];
+ const radius=({boot:9,drag:10,hinge:11,closer:13,bolt:8,whistle:6})[kind];
  if(radius&&sharedWall(ear,src)){
  const direct=distance(ear,src);
- const cutoff=({boot:surging?24:21,drag:surging?24:23,hinge:26,closer:31,bolt:25,whistle:16})[kind];
+ const cutoff=({boot:surging?30:26,drag:surging?30:28,hinge:31,closer:36,bolt:25,whistle:16})[kind];
  const wallD=cutoff*direct/radius;
  if(direct<radius&&wallD<sp.d){
  const mix=Math.min(1,(sp.d-wallD)/4);sp.d=wallD;sp.loss+=(2.3-sp.loss)*mix;
@@ -27,16 +27,16 @@ export function makeSound(listener){
  }
  const step=kind==='boot'||kind==='drag';
  let fade;
- if(step)fade=surging?[15,24]:kind==='drag'?[14,23]:[13,21];
- else if(kind==='hinge')fade=[16,26];
- else if(kind==='closer')fade=[20,31];
+ if(step)fade=surging?[19,30]:kind==='drag'?[18,28]:[17,26];
+ else if(kind==='hinge')fade=[20,31];
+ else if(kind==='closer')fade=[23,36];
  else if(kind==='latch')fade=[5,11];
  if(fade){
  const [start,end]=fade;if(sp.d>=end)return;
  const t=Math.max(0,(sp.d-start)/(end-start));volume*=1-t*t*(3-2*t);
  }
  // Preserve close transients and lift the approach before the distance fade.
- if((step&&!surging)||kind==='hinge'||kind==='closer')volume*=1+.55*Math.min(1,sp.d/12);
+ if((step&&!surging)||kind==='hinge'||kind==='closer')volume*=1+.78*Math.min(1,sp.d/12);
  const dx=sp.from.x-ear.x,dz=sp.from.z-ear.z,d=Math.hypot(dx,dz);
  const side=d?(dx*Math.cos(ear.yaw)-dz*Math.sin(ear.yaw))/d:0;
  const pan=ac.createPanner(),filter=ac.createBiquadFilter(),bus=ac.createGain();filter.type='lowpass';filter.frequency.value=Math.max(360,12000/(1+sp.loss*2.7+sp.d*.07));const localZ=d?(dx*Math.sin(ear.yaw)+dz*Math.cos(ear.yaw))/d:-1;pan.panningModel='HRTF';pan.distanceModel='linear';pan.rolloffFactor=0;pan.positionX.value=side;pan.positionZ.value=localZ;pan.positionY.value=kind==='drip'?.27:-.17;
