@@ -187,16 +187,17 @@ function walkable(x,z){
 function valid(p){for(let sx of [-.16,.16])for(let sz of [-.16,.16])if(!walkable(p.x+sx,p.z+sz))return false;return true}
 function slide(p,dx,dz){if(valid({x:p.x+dx,z:p.z}))p.x+=dx;if(valid({x:p.x,z:p.z+dz}))p.z+=dz}
 function redirect(n,state){if(!n||!cells.includes(n))return;if(target!==n||ai!==state){way=null;target=n}ai=state}
-function heard(p,range){if(bolted||p.z>gateZ)return;const sp=acoustics(p,hunter);if(sp.d<=range&&ai!=='chase'){known=node(p);search=0;redirect(known,'investigate')}}
+function heard(p,range){if(bolted||p.z>gateZ||behindEntrance())return;const sp=acoustics(p,hunter);if(sp.d<=range&&ai!=='chase'){known=node(p);search=0;redirect(known,'investigate')}}
 function los(a,b){if(a.z<=gateZ&&b.z<=gateZ)return clear(a,b);
  if(!unlocked)return false;const steps=Math.ceil(distance(a,b)/.19);
  for(let i=1;i<=steps;i++){const t=i/steps;if(!walkable(a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t))return false}return true}
-function spot(){const dx=player.x-hunter.x,dz=player.z-hunter.z,d=Math.hypot(dx,dz);if(d>18||!los(hunter,player))return false;const front=(-Math.sin(hunter.yaw)*dx-Math.cos(hunter.yaw)*dz)/(d||1);
+function spot(){if(behindEntrance())return false;const dx=player.x-hunter.x,dz=player.z-hunter.z,d=Math.hypot(dx,dz);if(d>18||!los(hunter,player))return false;const front=(-Math.sin(hunter.yaw)*dx-Math.cos(hunter.yaw)*dz)/(d||1);
  const towards=(Math.sin(player.yaw)*dx+Math.cos(player.yaw)*dz)/(d||1);
  return d<1.42||(front>.44&&d<(lit?14:moveKind==='crouch'?3.4:6.5))||(lit&&towards>.89&&front>-.15&&d<16)}
 function nextPatrol(){let n;do{n=patrolNodes[patrol++%patrolNodes.length]}while(n===node(hunter));redirect(n,'patrol')}
 function investigateNext(){const h=node(hunter);if(search++<(hasKey||rounds>0?2:1)){const options=near(h).filter(n=>n!==known);redirect((hasKey||rounds>0?observed.get(h):null)||options[Math.floor(rand()*options.length)]||near(h)[0],'search')}else{known=null;search=0;nextPatrol()}}
 function hunt(dt){
+ if(firstDeparture&&node(player)!==startNode)firstDeparture=false;
  if(hunter.z>gateZ&&!los(hunter,player)){const dx=gateX-hunter.x,dz=gateZ-.7-hunter.z,len=Math.hypot(dx,dz)||1;slide(hunter,dx/len*2.4*dt,dz/len*2.4*dt);return}
  if(unlocked&&!bolted&&player.z>gateZ&&distance(hunter,gate)<S&&hunter.z>gateZ-S&&los(hunter,player)){ai='chase';known=startNode;target=startNode}
  sense-=dt;let visible=false;if(sense<=0){sense=.12;visible=spot();if(visible){const pn=node(player);if(seenCell!==null&&near(seenCell).includes(pn))observed.set(seenCell,pn);seenCell=pn;known=player.z>gateZ?startNode:node(player);search=0;redirect(known,'chase')}else if(ai==='chase'){ai='investigate';way=null}}
@@ -218,7 +219,8 @@ function hunt(dt){
  if(distance(player,hunter)<.74&&los(hunter,player)&&!bolted)capture();
 }
 
-const training=makeDoor(id(1,11),startNode);allDoors.push(training);let trainingLocked=true;
+const training=makeDoor(id(1,11),startNode);allDoors.push(training);let trainingLocked=true,firstDeparture=true;
+function behindEntrance(){return firstDeparture&&node(player)===startNode}
 function breakerSelect(){const options=stations.map(s=>({s,d:route(node(player),s.n).length})).filter(x=>x.d>0);options.sort((a,b)=>Math.abs(a.d-5)-Math.abs(b.d-5));active=options[0]?.s||stations[0];active.lamp.material=amber;msg('Relay live · '+zone(active.n),3)}
 function resetClock(){if(active)active.lamp.material=black;cycle=0;active=null;hold=0;rounds++}
 function useTarget(){
@@ -254,7 +256,7 @@ function pause(){if(mode==='play'){menu('pause','Municipal baths / Service level
 function reset(){
  if(touch.active){touch.clear();touch.crouch=false}
  Object.assign(player,{x:S,z:11.86*S,yaw:0,pitch:-.035,height:1.6});Object.assign(hunter,point(id(2,11)),{yaw:Math.PI/2});
- sound.rain(false);observed.clear();seenCell=null;listen=time=cycle=rounds=hold=sense=search=footCarry=hCarry=walkDist=hDist=hSteps=drip=closingBeat=0;breath=2.8;way=target=known=null;ai='patrol';patrol=0;hasKey=unlocked=bolted=false;lit=true;trainingLocked=true;
+ sound.rain(false);observed.clear();seenCell=null;listen=time=cycle=rounds=hold=sense=search=footCarry=hCarry=walkDist=hDist=hSteps=drip=closingBeat=0;breath=2.8;way=target=known=null;ai='patrol';patrol=0;hasKey=unlocked=bolted=false;lit=true;trainingLocked=true;firstDeparture=true;
  if(active)active.lamp.material=black;active=null;for(const d of allDoors){d.angle=d.want=d.stay=0;d.model.rotation.y=0;d.closing=false}
  keyMesh.visible=true;figure.visible=true;msg('Listen at the bolt.',3);begin()}
 function capture(){mode='caughtBeat';closingBeat=.72;sound.emit('catch',player,1.15);keys.clear();$('hint').textContent='';$('hud').hidden=$('clock').hidden=$('dot').hidden=true}
