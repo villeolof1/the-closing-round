@@ -1,5 +1,5 @@
 import samples from './foley.json';
-import {acoustics} from './layout.js';
+import {acoustics,sharedWall,distance} from './layout.js';
 export function makeSound(listener){
  const bank={},variants={};let ac,master,convolver,noise,muted=false,drone,analysis,rainGain;const trace=[];
  function start(){
@@ -16,6 +16,15 @@ export function makeSound(listener){
  }
  function emit(kind,src=listener(),volume=1,material='tile',surging=false){
  if(!ac)return;const ear=listener(),sp=src===ear?{d:0,loss:0,from:src}:acoustics(src,ear);
+ const radius=({boot:7,drag:7.6,hinge:8,closer:10,bolt:8,whistle:6})[kind];
+ if(radius&&sharedWall(ear,src)){
+ const direct=distance(ear,src);
+ const cutoff=({boot:surging?24:21,drag:surging?24:23,hinge:26,closer:31,bolt:25,whistle:16})[kind];
+ const wallD=cutoff*direct/radius;
+ if(direct<radius&&wallD<sp.d){
+ const mix=Math.min(1,(sp.d-wallD)/4);sp.d=wallD;sp.loss+=(2.3-sp.loss)*mix;
+ sp.from={x:sp.from.x+(src.x-sp.from.x)*mix,z:sp.from.z+(src.z-sp.from.z)*mix}}
+ }
  const step=kind==='boot'||kind==='drag';
  let fade;
  if(step)fade=surging?[15,24]:kind==='drag'?[14,23]:[13,21];
@@ -55,6 +64,7 @@ export function makeSound(listener){
  else if(kind==='closer'){layer('noise',800,160,0,.18,.72);layer('sine',126,43,.008,.28,.6);layer('noise',2400,600,.08,.08,.34)}
  else if(kind==='tick'){layer('sine',860,840,0,.09,.16);layer('noise',3600,2700,0,.023,.24)}
  else if(kind==='siren'){layer('sawtooth',125,225,0,.62,.13,1,.20);layer('sine',254,450,0,.58,.21,1,.16)}
+ else if(kind==='whistle'){layer('noise',1400,850,0,.62,.22,2,.13);layer('sine',1040,873,.14,.29,.12,1,.05)}
  else if(kind==='breath'){layer('noise',980,470,0,.55,.25,.6,.105)}
  else if(kind==='drip'){layer('sine',840*v,1490*v,0,.075,.22);layer('sine',590,425,.06,.15,.12)}
  else if(kind==='catch'){layer('noise',1600,320,0,.64,.85,.7,.04);layer('sawtooth',96,37,0,.65,.32)}

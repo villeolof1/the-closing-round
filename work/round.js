@@ -1,7 +1,7 @@
 import {touchInput} from './touch.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {map,S,open,node,id,point,near,cells,zone,doors,edge,route,distance,clear,acoustics} from './layout.js';
+import {map,S,open,node,id,point,near,cells,zone,doors,edge,route,distance,clear,acoustics,sharedWall} from './layout.js';
 import {makeSound} from './round-audio.js';
 const $=id=>document.getElementById(id);
 const renderer=new T.WebGLRenderer({canvas:$('view'),antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
@@ -92,7 +92,8 @@ function makeDoor(a,b,garden=false){
  for(const s of [-1,1])cube(group,(S-1.66)/2,3.12,.21,wall,s*(.83+(S-1.66)/4),1.56,0);
  cube(group,1.68,.78,.22,wall,0,2.72,0);cube(group,.47,.045,.02,garden?green:red,0,2.44,-.13);
  group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
- const d={a,b,x,z,across,group,model,angle:0,want:0,stay:0,closing:false,garden};if(!garden)doors.set(edge(a,b),d);return d
+ const seam=cube(group,.64,.014,.135,glow(0x788b90),0,.017,0);seam.visible=false;
+ const d={seam,a,b,x,z,across,group,model,angle:0,want:0,stay:0,closing:false,garden};if(!garden)doors.set(edge(a,b),d);return d
 }
 for(const [x,z,dx,dz] of [[3,11,1,0],[1,8,0,1],[5,4,0,1],[7,2,0,1],[11,3,1,0],[13,7,0,1],[8,9,1,0]]){if(open(x,z)&&open(x+dx,z+dz))makeDoor(id(x,z),id(x+dx,z+dz))}
 const gate=makeDoor(startNode,id(1,13),true);
@@ -101,8 +102,29 @@ const allDoors=[...doors.values(),gate];
 // An exterior pocket has its own materials so daylight cannot illuminate the tunnels.
 const lawn=glow(0x465747),bark=glow(0x283932),leaves=[0x3c5143,0x293f36,0x52654d].map(glow);
 box(gateX,-.16,gateZ+14,60,.28,28,lawn);
-for(let i=0;i<80;i++){const x=gateX+(rand()-.5)*53,z=gateZ+4+rand()*22;if(Math.abs(x-gateX)<2.8&&z<gateZ+9)continue;const h=2+rand()*4;pipe(x,h/2,z,.085+rand()*.16,h,bark);mesh(new T.IcosahedronGeometry(1.7+rand(),1),leaves[i%3],x,h,z)}
+for(let i=0;i<80;i++){const x=gateX+(rand()-.5)*53,z=gateZ+4+rand()*22;if(Math.abs(x-gateX)<6.8&&z<gateZ+18)continue;const h=2+rand()*4;pipe(x,h/2,z,.085+rand()*.16,h,bark);mesh(new T.IcosahedronGeometry(1.7+rand(),1),leaves[i%3],x,h,z)}
 
+
+const pool={x:gateX+3.7,z:gateZ+9.2},gardenExit={x:gateX,z:gateZ+17};
+const water=mesh(new T.CylinderGeometry(1,1,.045,60),glow(0x637e79),pool.x,.019,pool.z);water.scale.set(2.5,1,1.65);
+const stone=glow(0x586257),reed=glow(0x747c53);
+for(let i=0;i<32;i++){const a=i*.84,r=1.03+rand()*.16,x=pool.x+Math.cos(a)*2.5*r,z=pool.z+Math.sin(a)*1.65*r;
+ const rock=mesh(new T.IcosahedronGeometry(.12+rand()*.13,0),stone,x,.065,z);rock.scale.y=.48;
+ for(let j=0;j<2;j++){const stem=pipe(x+.08*j,.22,z,.012,.44+rand()*.22,reed);stem.rotation.z=(rand()-.5)*.4}}
+for(let i=0;i<28;i++){const z=gateZ+1+i*.56;const o=mesh(new T.CylinderGeometry(.68,.76,.045,8),glow(i%2?0x707669:0x626e61),gateX+.37*Math.sin(i*.22),.012,z);o.scale.z=.53}
+for(const side of [-1,1]){box(gardenExit.x+side*2.35,.72,gardenExit.z,2.4,.09,.08,bark);for(let i=0;i<8;i++)box(gardenExit.x+side*(1.15+i*.32),.58,gardenExit.z,.10,1.16,.11,bark)}
+for(let i=0;i<7;i++)box(gardenExit.x-.91+i*.3,.48,gardenExit.z,.12,.96,.08,glow(0x788576));
+box(gardenExit.x,.68,gardenExit.z,2,.09,.13,bark);
+
+// Soft pools of shade and irregular grass break up the lawn outside.
+const moss=[0x455b43,0x596a4c,0x697451].map(glow);
+for(let i=0;i<440;i++){const x=gateX+(rand()-.5)*16,z=gateZ+1+rand()*17;
+ if(Math.abs(x-gateX)<1.1||((x-pool.x)/2.8)**2+((z-pool.z)/1.9)**2<1)continue;
+ const blade=mesh(new T.ConeGeometry(.035+rand()*.035,.12+rand()*.19,3),moss[i%3],x,.077,z);blade.rotation.z=(rand()-.5)*.8}
+for(const o of scene.children){if(!o.isMesh||!leaves.includes(o.material))continue;
+ const normals=o.geometry.attributes.normal,colors=[];
+ for(let i=0;i<normals.count;i++){const k=.76+.26*normals.getY(i)-.12*normals.getX(i);colors.push(k,k,k)}
+ o.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));o.material.vertexColors=true}
 // Each ward has its original fittings. Keep them shallow enough to preserve routes.
 for(const n of cells){const walls=wallInfo.get(n);if(!walls.length||n===startNode||n===keyNode)continue;
  const w=walls.at(-1),sector=zone(n),q=(side,height,inset)=>[w.x+w.dj*side-w.di*inset,height,w.z-w.di*side-w.dj*inset];
@@ -120,6 +142,24 @@ for(const n of cells){const walls=wallInfo.get(n);if(!walls.length||n===startNod
 const batches=new Map();
 for(const o of [...scene.children])if(o.isMesh&&!stations.some(s=>s.lamp===o)){o.updateMatrix();o.geometry.applyMatrix4(o.matrix);const k=o.material.uuid+':'+Math.floor(o.position.x/12)+':'+Math.floor(o.position.z/12);if(!batches.has(k))batches.set(k,{m:o.material,g:[]});batches.get(k).g.push(o.geometry);scene.remove(o)}
 for(const {m,g} of batches.values()){const o=new T.Mesh(mergeGeometries(g),m);o.castShadow=o.receiveShadow=true;scene.add(o);g.forEach(x=>x.dispose())}
+
+function toyBoat(color){const group=new T.Group();scene.add(group);
+ const outline=new T.Shape();outline.moveTo(0,-.38);outline.quadraticCurveTo(.19,-.17,.145,.24);outline.lineTo(.09,.30);outline.lineTo(-.09,.30);outline.lineTo(-.145,.24);outline.quadraticCurveTo(-.19,-.17,0,-.38);
+ const hull=mesh(new T.ExtrudeGeometry(outline,{depth:.052,bevelEnabled:true,bevelThickness:.025,bevelSize:.014,bevelSegments:1}),glow(color),0,-.045,0,group);hull.rotation.x=-Math.PI/2;
+ mesh(new T.CylinderGeometry(.011,.014,.47,8),bark,0,.24,0,group);
+ const sail=new T.BufferGeometry();sail.setAttribute('position',new T.Float32BufferAttribute([0,.44,0,0,.12,-.22,0,.12,0],3));
+ mesh(sail,new T.MeshBasicMaterial({color:0xd9cfaf,side:T.DoubleSide}),0,0,0,group);return group}
+const ripples=Array.from({length:5},(_,i)=>{const ring=mesh(new T.RingGeometry(.19,.198,28),new T.MeshBasicMaterial({color:0xb8c6b7,transparent:true,opacity:.22,depthWrite:false}),pool.x+Math.sin(i*3)*1.6,.046,pool.z+Math.cos(i*2)*.9);ring.rotation.x=-Math.PI/2;return ring});
+const drifting=toyBoat(0x905e41),waiting=toyBoat(0x696b58);
+let boatTime=-1;
+function animateBoats(){for(const [i,r] of ripples.entries()){const k=(time*.48+i*.27)%1;r.scale.setScalar(.3+2*k);r.material.opacity=.29*(1-k)}const k=boatTime<0?0:Math.min(1,(time-boatTime)/7),t=k*k*(3-2*k);
+ drifting.position.set(pool.x-2+2.55*t,.12+.013*Math.sin(time*1.6),pool.z-.37+.74*t);
+ drifting.rotation.set(0,-.36+t*.22,.06*Math.sin(time*1.5));
+ waiting.position.set(pool.x+.91,.12+.012*Math.sin(time*1.6+.7),pool.z+.70);waiting.rotation.y=.35}
+function gardenAction(){if(distance(player,gardenExit)<1.9)return {type:'leave',label:'↗'};
+ if(boatTime<0&&distance(player,drifting.position)<1.75)return {type:'boat',label:'✋'};return null}
+function gardenUse(){const a=gardenAction();if(a?.type==='boat'){boatTime=time;sound.emit('drip',player,.45)}
+ if(a?.type==='leave')menu('won','Municipal baths / Dawn','Outside.','Rain in the trees. Behind you, the gate stays shut.','Play again →')}
 const figure=new T.Group();scene.add(figure);
 const skin=mat(0xb4b5a0),cloth=mat(0x293832), sockets=mat(0x45473c);
 function oval(parent,x,y,z,sx,sy,sz,m){const o=mesh(new T.SphereGeometry(1,14,12),m,x,y,z,parent);o.scale.set(sx,sy,sz);return o}
@@ -173,36 +213,54 @@ const aimVec=new T.Vector3(),vRight=new T.Vector3(),up=new T.Vector3(0,1,0);
 const surge=()=>cycle>=100;
 const compass=y=>['N','W','S','E'][((Math.round(y/(Math.PI/2))%4)+4)%4];
 function msg(s,sec=2){note=s;noteLeft=sec}
-function doorUse(d,who){if(!d.want){d.want=1.48;d.closing=false;sound.emit('latch',d,.85);sound.emit('hinge',d,.74);if(who==='player')heard(d,8)}d.stay=2.3}
+function doorUse(d,who){if(!d.want){d.want=1.48;d.closing=false;sound.emit('latch',d,.85);sound.emit('hinge',d,.74);if(who==='player')heard(d,13)}d.stay=2.3}
 function doorStep(dt){for(const d of allDoors){
  const close=Math.min(Math.hypot(player.x-d.x,player.z-d.z),Math.hypot(hunter.x-d.x,hunter.z-d.z));
  if(d.want&&!d.garden){d.stay-=dt;if(d.stay<0&&close>1.3){d.want=0;d.closing=true;sound.emit('hinge',d,.38)}}
  const prev=d.angle;d.angle=T.MathUtils.damp(d.angle,d.want,d.want?6.8:3.3,dt);d.model.rotation.y=-d.angle;if(d.closing&&prev>.04&&d.angle<=.04){d.closing=false;sound.emit('closer',d,1.05)}
 }}
 function walkable(x,z){
- const outside=z>gateZ;if(outside){if(x<gateX-1.42||x>gateX+1.42||z>gateZ+6)return false}
+ const outside=z>gateZ;if(outside){if(Math.abs(x-gateX)>(bolted?7.2:1.42)||z>gateZ+(bolted?17.1:6))return false;if(bolted&&((x-pool.x)/2.43)**2+((z-pool.z)/1.59)**2<1)return false}
  else if(!open(Math.round(x/S),Math.round(z/S)))return false;
  for(const d of allDoors){const cross=d.across?Math.abs(z-d.z):Math.abs(x-d.x),lat=d.across?x-d.x:z-d.z;if(cross<.24&&Math.abs(lat)<S/2+.15&&(Math.abs(lat)>.60||d.angle<1.07))return false}
  return true}
 function valid(p){for(let sx of [-.16,.16])for(let sz of [-.16,.16])if(!walkable(p.x+sx,p.z+sz))return false;return true}
 function slide(p,dx,dz){if(valid({x:p.x+dx,z:p.z}))p.x+=dx;if(valid({x:p.x,z:p.z+dz}))p.z+=dz}
 function redirect(n,state){if(!n||!cells.includes(n))return;if(target!==n||ai!==state){way=null;target=n}ai=state}
-function heard(p,range){if(bolted||p.z>gateZ||behindEntrance())return;const sp=acoustics(p,hunter);if(sp.d<=range&&ai!=='chase'){known=node(p);search=0;redirect(known,'investigate')}}
+const visits=new Map();let lastWall=-20,lastEvidence=-20,ambushDoor=null,ambushUsed=false,ambushUntil=0,reaction=0,whistleAt=-30;
+function heard(p,range){
+ if(bolted||p.z>gateZ||behindEntrance()||ai==='chase'||ambushDoor||reaction>0)return;
+ const sp=acoustics(p,hunter),h=node(hunter);
+ if(sp.d<=range){known=node(p);search=0;lastEvidence=time;redirect(known,'investigate');return}
+ if(!sharedWall(p,hunter)||distance(p,hunter)>(range>=18?8:range>8?7:range===8?4.7:0))return;
+ const repeated=time-lastWall<3;lastWall=lastEvidence=time;search=0;
+ if(range===8&&!repeated){ai='listen';listen=1.65;listenHeading=Math.atan2(hunter.x-p.x,hunter.z-p.z);return}
+ const path=route(h,node(p));let opening=1;while(opening<path.length-2&&path[opening]-path[opening-1]===path[opening+1]-path[opening]&&!doors.has(edge(path[opening],path[opening+1])))opening++;known=path[opening]??h;redirect(known,'investigate')
+}
 function los(a,b){if(a.z<=gateZ&&b.z<=gateZ)return clear(a,b);
  if(!unlocked)return false;const steps=Math.ceil(distance(a,b)/.19);
  for(let i=1;i<=steps;i++){const t=i/steps;if(!walkable(a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t))return false}return true}
 function spot(){if(behindEntrance())return false;const dx=player.x-hunter.x,dz=player.z-hunter.z,d=Math.hypot(dx,dz);if(d>18||!los(hunter,player))return false;const front=(-Math.sin(hunter.yaw)*dx-Math.cos(hunter.yaw)*dz)/(d||1);
  const towards=(Math.sin(player.yaw)*dx+Math.cos(player.yaw)*dz)/(d||1);
  return d<1.42||(front>.44&&d<(lit?14:moveKind==='crouch'?3.4:6.5))||(lit&&towards>.89&&front>-.15&&d<16)}
-function nextPatrol(){let n;do{n=patrolNodes[patrol++%patrolNodes.length]}while(n===node(hunter));redirect(n,'patrol')}
+function nextPatrol(){if(patrol>=3){const h=node(hunter);
+ const score=n=>(visits.get(n)??-120)+distance(point(h),point(n))*.9;
+ const candidates=cells.filter(n=>n!==startNode&&n!==h&&near(n).length>=2);
+ redirect(candidates.sort((a,b)=>score(a)-score(b))[0],'patrol');return}let n;do{n=patrolNodes[patrol++%patrolNodes.length]}while(n===node(hunter));redirect(n,'patrol')}
 function investigateNext(){const h=node(hunter);if(search++<(hasKey||rounds>0?2:1)){const options=near(h).filter(n=>n!==known);redirect((hasKey||rounds>0?observed.get(h):null)||options[Math.floor(rand()*options.length)]||near(h)[0],'search')}else{known=null;search=0;nextPatrol()}}
 function hunt(dt){
+ visits.set(node(hunter),time);
+ if(reaction>0){reaction-=dt;return}
+ if(ambushDoor){if(ambushDoor.want){reaction=.75;ambushDoor=null;way=null;return}
+ if(!surge()&&time<ambushUntil)return;ambushDoor=null;way=null}
+
  if(firstDeparture&&node(player)!==startNode)firstDeparture=false;
  if(hunter.z>gateZ&&!los(hunter,player)){const dx=gateX-hunter.x,dz=gateZ-.7-hunter.z,len=Math.hypot(dx,dz)||1;slide(hunter,dx/len*2.4*dt,dz/len*2.4*dt);return}
  if(unlocked&&!bolted&&player.z>gateZ&&distance(hunter,gate)<S&&hunter.z>gateZ-S&&los(hunter,player)){ai='chase';known=startNode;target=startNode}
- sense-=dt;let visible=false;if(sense<=0){sense=.12;visible=spot();if(visible){const pn=node(player);if(seenCell!==null&&near(seenCell).includes(pn))observed.set(seenCell,pn);seenCell=pn;known=player.z>gateZ?startNode:node(player);search=0;redirect(known,'chase')}else if(ai==='chase'){ai='investigate';way=null}}
+ sense-=dt;let visible=false;if(sense<=0){sense=.12;visible=spot();if(visible){lastEvidence=time;const pn=node(player);if(seenCell!==null&&near(seenCell).includes(pn))observed.set(seenCell,pn);seenCell=pn;known=player.z>gateZ?startNode:node(player);search=0;redirect(known,'chase')}else if(ai==='chase'){ai='investigate';way=null}}
  if(ai==='listen'){
- listen-=dt;hunter.yaw=listenHeading+.58*Math.sin((1.65-listen)*2.8);
+ listen-=dt;hunter.yaw+=Math.atan2(Math.sin(listenHeading-hunter.yaw),Math.cos(listenHeading-hunter.yaw))*Math.min(1,dt*2);
+ if(time-whistleAt>30&&listen<1&&distance(player,hunter)<8){sound.emit('whistle',hunter,.56);whistleAt=time}
  if(listen<=0)investigateNext();return
  }
  if(!target)nextPatrol();const direct=ai==='chase'&&los(hunter,player);let aim;
@@ -210,7 +268,10 @@ function hunt(dt){
  else{if(!way){const path=route(node(hunter),target);way=point(path[1]??target)}
  aim=way;if(distance(hunter,aim)<.15){way=null;if(node(hunter)===target){if(ai==='patrol')nextPatrol();else if(ai==='investigate'){ai='listen';listen=1.65;listenHeading=hunter.yaw}else investigateNext()}return}}
  const dx=aim.x-hunter.x,dz=aim.z-hunter.z,len=Math.hypot(dx,dz);if(len<.01)return;
- for(const d of doors.values())if(!(d===training&&trainingLocked)&&distance(hunter,d)<1.70&&((d.across&&(aim.z-d.z)*(hunter.z-d.z)<=0)||(!d.across&&(aim.x-d.x)*(hunter.x-d.x)<=0)))doorUse(d,'hunter');
+ for(const d of doors.values())if(!(d===training&&trainingLocked)&&distance(hunter,d)<1.70&&((d.across&&(aim.z-d.z)*(hunter.z-d.z)<=0)||(!d.across&&(aim.x-d.x)*(hunter.x-d.x)<=0))){
+ if(!ambushUsed&&!surge()&&ai==='investigate'&&time-lastEvidence<5&&d!==training&&!d.want&&d.angle<.1&&rand()<.14){
+ ambushUsed=true;ambushDoor=d;ambushUntil=time+5;hunter.yaw=Math.atan2(hunter.x-d.x,hunter.z-d.z);return}
+ doorUse(d,'hunter')}
  const speed=surge()?5.25:ai==='chase'?3.98:ai==='patrol'?1.47+Math.min(.4,rounds*.09):2.32+(hasKey?.26:0);
  const step=Math.min(speed*dt,len),ox=hunter.x,oz=hunter.z;slide(hunter,dx/len*step,dz/len*step);
  if(distance(hunter,{x:ox,z:oz})<.001&&!direct){const center=point(node(hunter));if(distance(hunter,center)>.24)slide(hunter,Math.sign(center.x-hunter.x)*Math.min(step,Math.abs(center.x-hunter.x)),Math.sign(center.z-hunter.z)*Math.min(step,Math.abs(center.z-hunter.z)))}
@@ -244,23 +305,27 @@ function progress(dt){
  else{gate.want=0;gate.angle=0;gate.model.rotation.y=0;bolted=true;sound.emit('bolt',gate,1.4);win()}}}
 function timer(dt){const old=cycle;cycle+=dt;if(old<85&&cycle>=85)breakerSelect();
  if(cycle>=85&&cycle<100&&Math.floor(old)!==Math.floor(cycle)){sound.emit('tick',player,.36);if(active)sound.emit('tick',active,.8)}
- if(old<100&&cycle>=100){if(active)active.lamp.material=black;active=null;hold=0;sound.emit('siren',player,.85);msg('Surge · Ten seconds',2)}
+ if(old<100&&cycle>=100){
+ if(!behindEntrance()&&player.z<gateZ){const origin=node(player),junctions=cells.filter(n=>near(n).length>=3),sector=junctions.filter(n=>zone(n)===zone(origin));
+ const junction=(sector.length?sector:junctions).sort((a,b)=>route(origin,a).length-route(origin,b).length)[0];
+ sound.emit('bolt',point(junction),1.6);if(ai!=='chase'){known=junction;redirect(junction,'surgeLead')}}
+if(active)active.lamp.material=black;active=null;hold=0;sound.emit('siren',player,.85);msg('Surge · Ten seconds',2)}
  if(cycle>=110){resetClock();msg('Surge ended',2)}}
 function menu(m,tag,title,desc,btn){mode=m;if(touch.active)touch.clear();keys.clear();if(document.pointerLockElement)document.exitPointerLock();$('menu').hidden=false;$('hud').hidden=$('dot').hidden=$('clock').hidden=true;$('hint').textContent='';$('tag').textContent=tag;$('title').textContent=title;$('desc').textContent=desc;$('start').textContent=btn}
 const touch=touchInput({start:$('start'),view:$('view'),playing:()=>mode==='play'||mode==='garden',
  look:(x,y)=>{player.yaw-=x*.006;player.pitch=T.MathUtils.clamp(player.pitch-y*.006,-1.28,1.28)},
- use:()=>{if(mode==='play')use()},hold:on=>on?keys.add('KeyE'):keys.delete('KeyE'),
+ use:()=>{if(mode==='play')use();else if(mode==='garden')gardenUse()},hold:on=>on?keys.add('KeyE'):keys.delete('KeyE'),
  torch:()=>{if(mode==='play'){lit=!lit;sound.emit('switch',player,.32)}},pause});
 function begin(){mode='play';keys.clear();$('menu').hidden=true;$('hud').hidden=$('dot').hidden=$('clock').hidden=false;sound.start();if(touch.active)return;try{$('view').requestPointerLock()?.catch(()=>{})}catch{}}
 function pause(){if(mode==='play'){menu('pause','Municipal baths / Service level','Hold still.','The clock and the attendant are paused.','Resume round →');sound.pause()}}
 function reset(){
  if(touch.active){touch.clear();touch.crouch=false}
  Object.assign(player,{x:S,z:11.86*S,yaw:0,pitch:-.035,height:1.6});Object.assign(hunter,point(id(2,11)),{yaw:Math.PI/2});
- sound.rain(false);observed.clear();seenCell=null;listen=time=cycle=rounds=hold=sense=search=footCarry=hCarry=walkDist=hDist=hSteps=drip=closingBeat=0;breath=2.8;way=target=known=null;ai='patrol';patrol=0;hasKey=unlocked=bolted=false;lit=true;trainingLocked=true;firstDeparture=true;
+ visits.clear();lastWall=lastEvidence=-20;whistleAt=-30;ambushDoor=null;ambushUsed=false;reaction=0;boatTime=-1;sound.rain(false);observed.clear();seenCell=null;listen=time=cycle=rounds=hold=sense=search=footCarry=hCarry=walkDist=hDist=hSteps=drip=closingBeat=0;breath=2.8;way=target=known=null;ai='patrol';patrol=0;hasKey=unlocked=bolted=false;lit=true;trainingLocked=true;firstDeparture=true;
  if(active)active.lamp.material=black;active=null;for(const d of allDoors){d.angle=d.want=d.stay=0;d.model.rotation.y=0;d.closing=false}
  keyMesh.visible=true;figure.visible=true;msg('Listen at the bolt.',3);begin()}
 function capture(){mode='caughtBeat';closingBeat=.72;sound.emit('catch',player,1.15);keys.clear();$('hint').textContent='';$('hud').hidden=$('clock').hidden=$('dot').hidden=true}
-function win(){sound.rain(true);mode='garden';keys.clear();$('hint').textContent='';$('hud').hidden=$('clock').hidden=$('dot').hidden=true;closingBeat=1;msg('The bolt holds. Walk into the garden.',5);sound.emit('closer',gate,.85)}
+function win(){animateBoats();sound.rain(true);mode='garden';keys.clear();$('hint').textContent='';$('hud').hidden=$('clock').hidden=$('dot').hidden=true;closingBeat=1;msg('The bolt holds. Walk into the garden.',5);sound.emit('closer',gate,.85)}
 $('start').onclick=()=>mode==='pause'?begin():reset();
 function toggleFull(){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen().catch(()=>{})}
 addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ControlLeft','ControlRight','Space'].includes(e.code))e.preventDefault();
@@ -268,45 +333,45 @@ addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight
  if(e.code==='Enter'&&e.altKey)toggleFull();
  if(e.code==='KeyM'){const mute=sound.toggle();msg(mute?'Sound off':'Sound on',1)}
  if(mode==='play'&&e.code==='KeyF'){lit=!lit;sound.emit('switch',player,.32)}
- if(mode==='play'&&e.code==='KeyE')use()}
+ if(e.code==='KeyE'){if(mode==='play')use();else if(mode==='garden')gardenUse()}}
  if(mode==='play'||mode==='garden')keys.add(e.code)});
 addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',pause);document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&mode==='play')pause()});
 $('view').onclick=()=>{if(!touch.active&&(mode==='play'||mode==='garden')&&!document.pointerLockElement){try{$('view').requestPointerLock()?.catch(()=>{})}catch{}}};
 addEventListener('mousemove',e=>{if((mode==='play'||mode==='garden')&&document.pointerLockElement){player.yaw-=e.movementX*.002;player.pitch=T.MathUtils.clamp(player.pitch-e.movementY*.002,-1.28,1.28)}});
 let moveDelta=0;
-function movement(dt){player.yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*1.76*dt;
+function movement(dt){if(touch.active)touch.step(dt);player.yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*1.76*dt;
  player.pitch=T.MathUtils.clamp(player.pitch+((keys.has('PageUp')?1:0)-(keys.has('PageDown')?1:0))*dt,-1.28,1.28);
  const crouch=touch.crouch||keys.has('KeyC')||keys.has('ControlLeft')||keys.has('ControlRight'),run=touch.run||keys.has('ShiftLeft')||keys.has('ShiftRight');moveKind=crouch?'crouch':run?'run':'walk';
  player.height=T.MathUtils.damp(player.height,crouch?.91:1.61,12,dt);
  const f=touch.forward+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),s=touch.side+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),stride=(crouch?.99:run?4.2:2.04)*dt/(touch.active?Math.max(1,Math.hypot(f,s)):(Math.hypot(f,s)||1));
  const ox=player.x,oz=player.z;slide(player,(-Math.sin(player.yaw)*f+Math.cos(player.yaw)*s)*stride,(-Math.cos(player.yaw)*f-Math.sin(player.yaw)*s)*stride);
  moveDelta=Math.hypot(player.x-ox,player.z-oz);walkDist+=moveDelta;footCarry+=moveDelta;sway=T.MathUtils.damp(sway,moveDelta>.001?1:0,9,dt);
- if(footCarry>(crouch?.48:run?.96:.74)){footCarry=0;stepSide=!stepSide;sound.emit('shoe',player,crouch?.095:run?.93:.55,zone(node(player))==='Filter gallery'?'grate':'tile');if(mode==='play')heard(player,crouch?2:run?18:6)}
+ if(footCarry>(crouch?.48:run?.96:.74)){footCarry=0;stepSide=!stepSide;sound.emit('shoe',player,crouch?.095:run?.93:.55,zone(node(player))==='Filter gallery'?'grate':'tile');if(mode==='play')heard(player,crouch?2:run?18:8)}
 }
 function update(dt){if(mode==='caughtBeat'){closingBeat-=dt;if(closingBeat<=0)menu('caught','Service level / Taken','He found you.','Break sight at a corner. Switch off the torch and crouch before choosing your next turn.','Try another round →');return}
- if(mode==='garden'){time+=dt;noteLeft-=dt;movement(dt);closingBeat-=dt;if(closingBeat<0){sound.emit('bird',player,.45);closingBeat=2.8}if(player.z>gateZ+4.4)menu('won','Municipal baths / Dawn','Outside.','Rain in the trees. Behind you, the gate stays shut.','Play again →');return}
+ if(mode==='garden'){time+=dt;noteLeft-=dt;movement(dt);closingBeat-=dt;if(closingBeat<0){sound.emit('bird',player,.45);closingBeat=2.8}animateBoats();return}
  if(mode!=='play')return;time+=dt;noteLeft-=dt;movement(dt);timer(dt);doorStep(dt);hunt(dt);if(mode!=='play')return;progress(dt);
  drip-=dt;if(drip<=0){const offsets=near(node(player));if(offsets.length)sound.emit('drip',point(offsets[Math.floor(rand()*offsets.length)]),.37);drip=3+rand()*6}
  breath-=dt;if(breath<=0){if(moveKind==='run'&&sway>.4)sound.emit('breath',player,.5);if(distance(hunter,player)<8)sound.emit('breath',hunter,.65);breath=1.5+rand()*1.3}}
-function lights(){camera.getWorldDirection(aimVec);vRight.crossVectors(aimVec,up).normalize();beam.position.copy(camera.position).addScaledVector(vRight,.12);beam.position.y-=.13;
- beam.target.position.copy(camera.position).addScaledVector(aimVec,12);beam.angle=surge()?.205:.47;beam.distance=surge()?34:21;beam.intensity=lit?(surge()?88:48):0;hand.visible=lit;
- const swing=Math.sin(hDist*3.4)*.105,face=hunter.yaw+swing;hunterBeam.position.set(hunter.x+.21*Math.cos(hunter.yaw),.99,hunter.z-.21*Math.sin(hunter.yaw));hunterBeam.target.position.set(hunterBeam.position.x-Math.sin(face)*8,.64,hunterBeam.position.z-Math.cos(face)*8);
- hunterBeam.intensity=mode==='menu'?0:41;
+function lights(){for(const door of allDoors)door.seam.visible=door===ambushDoor;camera.getWorldDirection(aimVec);vRight.crossVectors(aimVec,up).normalize();beam.position.copy(camera.position).addScaledVector(vRight,.12);beam.position.y-=.13;
+ beam.target.position.copy(camera.position).addScaledVector(aimVec,12);beam.angle=surge()?.205:.47;beam.distance=surge()?34:21;beam.intensity=lit?(surge()?88:48):0;hand.visible=lit&&!bolted;
+ const swing=Math.sin(hDist*3.4)*.105,face=hunter.yaw+swing+(ai==='listen'?.22*Math.sin((1.65-listen)*2.5):0);hunterBeam.position.set(hunter.x+.21*Math.cos(hunter.yaw),.99,hunter.z-.21*Math.sin(hunter.yaw));hunterBeam.target.position.set(hunterBeam.position.x-Math.sin(face)*8,.64,hunterBeam.position.z-Math.cos(face)*8);
+ hunterBeam.intensity=mode==='menu'||bolted?0:41;
  const sx=-Math.sin(face),sz=-Math.cos(face);let reach=.25;for(;reach<3.8;reach+=.25)if(!clear(hunter,{x:hunter.x+sx*reach,z:hunter.z+sz*reach}))break;
  shaft.visible=mode!=='menu'&&!bolted;shaft.position.copy(hunterBeam.position);shaft.rotation.order='YXZ';shaft.rotation.set(-.04,face,0,'YXZ');shaft.scale.setScalar(reach/3.8)}
 function frame(){const outside=player.z>gateZ+.1;
  scene.background.setHex(outside?0x889b94:0x020405);scene.fog.color.setHex(outside?0x8a9e97:0x030605);scene.fog.density=outside?.065:.032;
  camera.rotation.order='YXZ';camera.position.set(player.x,player.height+Math.sin(walkDist*8)*.023*sway,player.z);camera.rotation.set(player.pitch,player.yaw,0,'YXZ');
  if(mode==='menu'){camera.position.set(S-.49,1.4,11.43*S);camera.rotation.set(-.05,-.76,0,'YXZ')}
- figure.position.set(hunter.x,Math.sin(hDist*7)*.025,hunter.z);figure.rotation.y=hunter.yaw;head.rotation.z=-.12;head.rotation.y=Math.sin(time*1.1)*.15;
+ figure.visible=!bolted;figure.position.set(hunter.x,Math.sin(hDist*7)*.025,hunter.z);figure.rotation.y=hunter.yaw;head.rotation.z=-.12;head.rotation.y=ai==='listen'?.62*Math.sin(Math.max(0,1.30-listen)*2.4):Math.sin(time*1.1)*.15;
  for(const {joint,s,arm} of limbs)joint.rotation.x=Math.sin(hDist*3.8)*s*(arm?-.19:.34);
  if(mode==='caughtBeat'||mode==='caught'){camera.position.set(hunter.x-Math.sin(hunter.yaw)*.54,1.75,hunter.z-Math.cos(hunter.yaw)*.54);camera.lookAt(hunter.x,1.88,hunter.z)}
  lights();if(mode==='caughtBeat'||mode==='caught'){hand.visible=false;beam.intensity=2.3;beam.angle=.67;beam.position.copy(camera.position).addScaledVector(vRight,-.08);beam.position.y-=.055;beam.target.position.set(hunter.x,1.88,hunter.z)}
  if(mode==='play'){const remain=Math.ceil((surge()?110:100)-cycle),n=node(player);$('phase').textContent=surge()?'Surge active':'Next surge';$('clock').className=cycle>=85?'warn':'';$('digits').textContent=Math.floor(remain/60)+':'+String(remain%60).padStart(2,'0');
  updateClocks($('digits').textContent,cycle>=85);let hud=compass(player.yaw)+'  /  '+zone(n)+'  ·  '+(unlocked?'Bolt gate outside':hasKey?'Return to garden gate':'Find filter gallery key');if(active){const p=route(n,active.n);const delta=(p[1]??n)-n;hud+='  ·  Relay '+(({1:'E',[-1]:'W',15:'S',[-15]:'N'})[delta]||'here')}
  $('hud').textContent=hud;const a=useTarget();$('hint').textContent=a?.label?(a.label+(hold>0?'  '+Math.min(100,Math.floor(100*hold/(a.type==='relay'?3:1.05)))+'%':'')):noteLeft>0?note:''}
- if(mode==='garden')$('hint').textContent=noteLeft>0?note:'Walk into the garden';
- if(touch.active){const target=mode==='play'?useTarget():null;touch.draw(mode,target,hold/(target?.type==='relay'?3:1.05),lit);if(target)$('hint').textContent=''}
+ if(mode==='garden')$('hint').textContent=!touch.active&&gardenAction()?'[ E ]':'';
+ if(touch.active){const target=mode==='play'?useTarget():mode==='garden'?gardenAction():null;touch.draw(mode,target,hold/(target?.type==='relay'?3:1.05),lit);if(target)$('hint').textContent=''}
  renderer.render(scene,camera)}
 let last=performance.now();function loop(now){let dt=Math.min(.09,(now-last)/1000);last=now;while(dt>.00001){const s=Math.min(1/40,dt);update(s);dt-=s}frame();requestAnimationFrame(loop)}requestAnimationFrame(loop);
 window.advanceTime=ms=>{let t=ms/1000;while(t>.00001){const dt=Math.min(t,1/60);update(dt);t-=dt}frame();last=performance.now()};

@@ -1,7 +1,7 @@
 export function touchInput({start,view,playing,look,use,hold,torch,pause}){
  const state={active:false,forward:0,side:0,run:false,crouch:false};
- let move=null,aim=null,using=null,ox,oy,lx,ly,root,pad,stick,action,stance;
- function clear(){move=aim=using=null;state.forward=state.side=0;state.run=false;hold(false);if(pad)pad.hidden=true}
+ let reach=0,pressure=0;let move=null,aim=null,using=null,ox,oy,lx,ly,root,pad,stick,action,stance;
+ function clear(){reach=pressure=0;move=aim=using=null;state.forward=state.side=0;state.run=false;hold(false);if(pad)pad.hidden=true}
  function activate(e){
  if(e.pointerType!=='touch'||state.active)return;
  state.active=true;document.body.classList.add('touch-play');
@@ -22,15 +22,15 @@ export function touchInput({start,view,playing,look,use,hold,torch,pause}){
  if(e.pointerId===aim){look(e.clientX-lx,e.clientY-ly);lx=e.clientX;ly=e.clientY}
  if(e.pointerId!==move)return;const x=e.clientX-ox,y=e.clientY-oy,d=Math.hypot(x,y),scale=Math.min(1,d/37)/(d||1);
  state.side=d<7?0:x*scale;state.forward=d<7?0:-y*scale;
- state.run=!state.crouch&&d>(state.run?45:57);pad.classList.toggle('running',state.run);
- stick.style.transform='translate('+x*Math.min(1,48/(d||1))+'px,'+y*Math.min(1,48/(d||1))+'px)'});
- function release(e){if(e.pointerId===aim)aim=null;if(e.pointerId===move){move=null;state.side=state.forward=0;state.run=false;pad.hidden=true;pad.classList.remove('running')}}
+ reach=d;if(d<60||state.crouch)state.run=false;if(d<76)pressure=0;
+ stick.style.transform='translate('+x*Math.min(1,76/(d||1))+'px,'+y*Math.min(1,76/(d||1))+'px)'});
+ function release(e){if(e.pointerId===aim)aim=null;if(e.pointerId===move){move=null;reach=pressure=0;state.side=state.forward=0;state.run=false;pad.hidden=true;pad.classList.remove('running')}}
  for(const type of ['pointerup','pointercancel','lostpointercapture'])view.addEventListener(type,release);
  function interrupt(){clear();pause()}
  document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt()});screen.orientation?.addEventListener('change',interrupt);window.addEventListener('orientationchange',interrupt);window.addEventListener('blur',interrupt);
  }
  let intent='';start.addEventListener('pointerdown',e=>{intent=e.pointerType});start.addEventListener('click',()=>activate({pointerType:intent}),true);
- return Object.assign(state,{clear,draw(mode,target,progress,lit){
+ return Object.assign(state,{clear,step(dt){if(!state.crouch&&reach>=76)pressure+=dt;else pressure=0;if(pressure>=.2)state.run=true;pad.classList.toggle("running",state.run);pad.style.setProperty("--charge",(state.run?360:Math.min(360,pressure*1800))+"deg")},draw(mode,target,progress,lit){
  root.hidden=!(mode==='play'||mode==='garden');if(root.hidden)return;
  stance.textContent=state.crouch?'Stand':'Crouch';stance.setAttribute('aria-pressed',String(state.crouch));root.querySelector('#torch').setAttribute('aria-pressed',String(lit));
  action.style.visibility=target?'visible':'hidden';if(target){action.textContent=target.label.replace(/^(Hold E|E) · /,(_,k)=>k==='Hold E'?'Hold · ':'');action.style.setProperty('--progress',Math.min(360,progress*360)+'deg')}

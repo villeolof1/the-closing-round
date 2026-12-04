@@ -42,3 +42,8 @@ export function acoustics(src,ear){
  const first=point(path[1]),last=point(path.at(-2));
  return {d:Math.max(direct,path.length===2?direct:distance(ear,first)+(path.length-3)*S+distance(last,src))+loss*2.5,loss,from:first}
 }
+export function sharedWall(a,b){
+ const n=node(a),m=node(b),dx=m%15-n%15,dz=Math.floor(m/15)-Math.floor(n/15);
+ if(!cells.includes(n)||!cells.includes(m)||!(Math.abs(dx)===2&&dz===0||Math.abs(dz)===2&&dx===0))return false;
+ return !cells.includes((n+m)/2)
+}

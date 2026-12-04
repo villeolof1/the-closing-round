@@ -17,8 +17,5 @@ const result=await page.evaluate(()=>{
  for(const [x,z] of [[1, 11], [3, 11], [5, 11], [7, 11], [9, 11], [11, 11], [13, 11], [13, 9], [13, 7], [13, 5], [13, 3], [13, 1]]){go(x*S,z*S);history.push([x,z])}
  quiet=true;act(['KeyF'],10);act(['KeyE'],50);if(!s().key)throw Error('Key not collected');
  for(const [x,z] of [[13, 3], [13, 5], [13, 7], [13, 9], [13, 11], [11, 11], [9, 11], [7, 11], [5, 11], [3, 11], [1, 11], [1, 12]]){go(x*S,z*S);history.push([x,z])}
- go(S,42.15);act(['KeyE'],700);go(S,43.98);act(['KeyE'],1200);go(S,47.4);act(['KeyW'],400);return [s().mode,history.length]
+ go(S,42.15);act(['KeyE'],700);go(S,43.98);act(['KeyE'],1200);for(let z=46;z<=60;z+=2)go(S,z);act(['KeyE'],40);return [s().mode,history.length]
 });console.log(result);assert.equal(result[0],'won');await b.close();
-
-
-
