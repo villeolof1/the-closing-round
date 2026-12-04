@@ -213,7 +213,7 @@ const aimVec=new T.Vector3(),vRight=new T.Vector3(),up=new T.Vector3(0,1,0);
 const surge=()=>cycle>=100;
 const compass=y=>['N','W','S','E'][((Math.round(y/(Math.PI/2))%4)+4)%4];
 function msg(s,sec=2){note=s;noteLeft=sec}
-function doorUse(d,who){if(!d.want){d.want=1.48;d.closing=false;sound.emit('latch',d,.85);sound.emit('hinge',d,.74);if(who==='player')heard(d,13)}d.stay=2.3}
+function doorUse(d,who){if(!d.want){d.want=1.48;d.closing=false;sound.emit('latch',d,.85);sound.emit('hinge',d,.74);if(who==='player')heard(d,16,false)}d.stay=2.3}
 function doorStep(dt){for(const d of allDoors){
  const close=Math.min(Math.hypot(player.x-d.x,player.z-d.z),Math.hypot(hunter.x-d.x,hunter.z-d.z));
  if(d.want&&!d.garden){d.stay-=dt;if(d.stay<0&&close>1.3){d.want=0;d.closing=true;sound.emit('hinge',d,.38)}}
@@ -227,14 +227,20 @@ function walkable(x,z){
 function valid(p){for(let sx of [-.16,.16])for(let sz of [-.16,.16])if(!walkable(p.x+sx,p.z+sz))return false;return true}
 function slide(p,dx,dz){if(valid({x:p.x+dx,z:p.z}))p.x+=dx;if(valid({x:p.x,z:p.z+dz}))p.z+=dz}
 function redirect(n,state){if(!n||!cells.includes(n))return;if(target!==n||ai!==state){way=null;target=n}ai=state}
-const visits=new Map();let lastWall=-20,lastEvidence=-20,ambushDoor=null,ambushUsed=false,ambushUntil=0,reaction=0,whistleAt=-30;
-function heard(p,range){
- if(bolted||p.z>gateZ||behindEntrance()||ai==='chase'||ambushDoor||reaction>0)return;
+const visits=new Map();let lastWall=-20,lastEvidence=-20,ambushDoor=null,ambushUsed=false,ambushUntil=0,ambushStart=0,reaction=0,whistleAt=-30;
+function heard(p,range,walking=range===8){
+ if(bolted||p.z>gateZ||behindEntrance()||ai==='chase'||reaction>0)return;
+ if(ambushDoor){
+ // Hold the hiding place only while the target is still approaching its far side.
+ const d=ambushDoor,axis=d.across?'z':'x';
+ if((p[axis]-d[axis])*(hunter[axis]-d[axis])<0&&distance(p,d)<5&&acoustics(p,hunter).d<=range)
+ ambushUntil=Math.min(ambushStart+9,Math.max(ambushUntil,time+2));
+ return}
  const sp=acoustics(p,hunter),h=node(hunter);
  if(sp.d<=range){known=node(p);recordTrail(known);search=0;lastEvidence=time;redirect(known,'investigate');return}
- if(!sharedWall(p,hunter)||distance(p,hunter)>(range>=18?9.5:range>10?8:range>=8?6:0))return;
+ if(!sharedWall(p,hunter)||distance(p,hunter)>(range>=18?12:walking?7.5:range>=8?9.5:0))return;
  const repeated=time-lastWall<3;lastWall=lastEvidence=time;search=0;
- if(range<=10&&!repeated){ai='listen';listen=1.65;listenHeading=Math.atan2(hunter.x-p.x,hunter.z-p.z);return}
+ if(walking&&!repeated){ai='listen';listen=1.65;listenHeading=Math.atan2(hunter.x-p.x,hunter.z-p.z);return}
  const path=route(h,node(p));let opening=1;while(opening<path.length-2&&path[opening]-path[opening-1]===path[opening+1]-path[opening]&&!doors.has(edge(path[opening],path[opening+1])))opening++;known=path[opening]??h;redirect(known,'investigate')
 }
 function los(a,b){if(a.z<=gateZ&&b.z<=gateZ)return clear(a,b);
@@ -288,9 +294,9 @@ function hunt(dt){
  const dx=aim.x-hunter.x,dz=aim.z-hunter.z,len=Math.hypot(dx,dz);if(len<.01)return;
  for(const d of doors.values())if(!(d===training&&trainingLocked)&&distance(hunter,d)<1.70&&((d.across&&(aim.z-d.z)*(hunter.z-d.z)<=0)||(!d.across&&(aim.x-d.x)*(hunter.x-d.x)<=0))){
  if(!ambushUsed&&!surge()&&ai==='investigate'&&time-lastEvidence<5&&d!==training&&!d.want&&d.angle<.1&&rand()<.14){
- ambushUsed=true;ambushDoor=d;ambushUntil=time+5;hunter.yaw=Math.atan2(hunter.x-d.x,hunter.z-d.z);return}
+ ambushUsed=true;ambushDoor=d;ambushStart=time;ambushUntil=time+6;hunter.yaw=Math.atan2(hunter.x-d.x,hunter.z-d.z);return}
  doorUse(d,'hunter')}
- const speed=surge()?5.25:ai==='chase'?3.98:ai==='patrol'?1.47+Math.min(.4,rounds*.09):2.64+(hasKey?.30:0);
+ const speed=surge()?5.25:ai==='chase'?3.98:ai==='patrol'?2.85+Math.min(.36,rounds*.09):3.20+(hasKey?.30:0);
  const step=Math.min(speed*dt,len),ox=hunter.x,oz=hunter.z;slide(hunter,dx/len*step,dz/len*step);
  if(distance(hunter,{x:ox,z:oz})<.001&&!direct){const center=point(node(hunter));if(distance(hunter,center)>.24)slide(hunter,Math.sign(center.x-hunter.x)*Math.min(step,Math.abs(center.x-hunter.x)),Math.sign(center.z-hunter.z)*Math.min(step,Math.abs(center.z-hunter.z)))}
  hunter.yaw+=Math.atan2(Math.sin(Math.atan2(-dx,-dz)-hunter.yaw),Math.cos(Math.atan2(-dx,-dz)-hunter.yaw))*Math.min(1,dt*7);
@@ -364,13 +370,13 @@ function movement(dt){if(touch.active)touch.step(dt);player.yaw+=((keys.has('Arr
  const f=touch.forward+Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),s=touch.side+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),stride=(crouch?.99:run?4.2:2.04)*dt/(touch.active?Math.max(1,Math.hypot(f,s)):(Math.hypot(f,s)||1));
  const ox=player.x,oz=player.z;slide(player,(-Math.sin(player.yaw)*f+Math.cos(player.yaw)*s)*stride,(-Math.cos(player.yaw)*f-Math.sin(player.yaw)*s)*stride);
  moveDelta=Math.hypot(player.x-ox,player.z-oz);walkDist+=moveDelta;footCarry+=moveDelta;sway=T.MathUtils.damp(sway,moveDelta>.001?1:0,9,dt);
- if(footCarry>(crouch?.48:run?.96:.74)){footCarry=0;stepSide=!stepSide;sound.emit('shoe',player,crouch?.095:run?.93:.55,zone(node(player))==='Filter gallery'?'grate':'tile');if(mode==='play')heard(player,crouch?2.4:run?23:10)}
+ if(footCarry>(crouch?.48:run?.96:.74)){footCarry=0;stepSide=!stepSide;sound.emit('shoe',player,crouch?.095:run?.93:.55,zone(node(player))==='Filter gallery'?'grate':'tile');if(mode==='play')heard(player,crouch?2.6:run?29:13,!crouch&&!run)}
 }
 function update(dt){if(mode==='caughtBeat'){closingBeat-=dt;if(closingBeat<=0)menu('caught','Service level / Taken','He found you.','Break sight at a corner. Switch off the torch and crouch before choosing your next turn.','Try another round →');return}
  if(mode==='garden'){time+=dt;noteLeft-=dt;movement(dt);closingBeat-=dt;if(closingBeat<0){sound.emit('bird',player,.45);closingBeat=2.8}animateBoats();return}
  if(mode!=='play')return;time+=dt;noteLeft-=dt;movement(dt);timer(dt);doorStep(dt);hunt(dt);if(mode!=='play')return;progress(dt);
  drip-=dt;if(drip<=0){const offsets=near(node(player));if(offsets.length)sound.emit('drip',point(offsets[Math.floor(rand()*offsets.length)]),.37);drip=3+rand()*6}
- breath-=dt;if(breath<=0){if(moveKind==='run'&&sway>.4)sound.emit('breath',player,.5);if(distance(hunter,player)<8)sound.emit('breath',hunter,.65);breath=1.5+rand()*1.3}}
+ breath-=dt;if(breath<=0){if(moveKind==='run'&&sway>.4)sound.emit('breath',player,.5);if(!ambushDoor&&distance(hunter,player)<8)sound.emit('breath',hunter,.65);breath=1.5+rand()*1.3}}
 function lights(){for(const door of allDoors)door.seam.visible=door===ambushDoor;camera.getWorldDirection(aimVec);vRight.crossVectors(aimVec,up).normalize();beam.position.copy(camera.position).addScaledVector(vRight,.12);beam.position.y-=.13;
  beam.target.position.copy(camera.position).addScaledVector(aimVec,12);beam.angle=surge()?.205:.47;beam.distance=surge()?34:21;beam.intensity=lit?(surge()?88:48):0;hand.visible=lit&&!bolted;
  const swing=Math.sin(hDist*3.4)*.105,face=hunter.yaw+swing+(ai==='listen'?.22*Math.sin((1.65-listen)*2.5):0);hunterBeam.position.set(hunter.x+.21*Math.cos(hunter.yaw),.99,hunter.z-.21*Math.sin(hunter.yaw));hunterBeam.target.position.set(hunterBeam.position.x-Math.sin(face)*8,.64,hunterBeam.position.z-Math.cos(face)*8);

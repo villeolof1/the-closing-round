@@ -16,10 +16,10 @@ export function makeSound(listener){
  }
  function emit(kind,src=listener(),volume=1,material='tile',surging=false){
  if(!ac)return;const ear=listener(),sp=src===ear?{d:0,loss:0,from:src}:acoustics(src,ear);
- const radius=({boot:9,drag:10,hinge:11,closer:13,bolt:8,whistle:6})[kind];
+ const radius=({boot:11,drag:12,hinge:14,closer:16,bolt:8,whistle:6})[kind];
  if(radius&&sharedWall(ear,src)){
  const direct=distance(ear,src);
- const cutoff=({boot:surging?30:26,drag:surging?30:28,hinge:31,closer:36,bolt:25,whistle:16})[kind];
+ const cutoff=({boot:surging?36:32,drag:surging?36:34,hinge:38,closer:44,bolt:25,whistle:16})[kind];
  const wallD=cutoff*direct/radius;
  if(direct<radius&&wallD<sp.d){
  const mix=Math.min(1,(sp.d-wallD)/4);sp.d=wallD;sp.loss+=(2.3-sp.loss)*mix;
@@ -27,9 +27,9 @@ export function makeSound(listener){
  }
  const step=kind==='boot'||kind==='drag';
  let fade;
- if(step)fade=surging?[19,30]:kind==='drag'?[18,28]:[17,26];
- else if(kind==='hinge')fade=[20,31];
- else if(kind==='closer')fade=[23,36];
+ if(step)fade=surging?[24,36]:kind==='drag'?[22,34]:[21,32];
+ else if(kind==='hinge')fade=[25,38];
+ else if(kind==='closer')fade=[29,44];
  else if(kind==='latch')fade=[5,11];
  if(fade){
  const [start,end]=fade;if(sp.d>=end)return;
